@@ -31,7 +31,7 @@ button{color:inherit;font:inherit;cursor:pointer;border:none;padding:0;display:f
 button:focus-visible{outline:3px solid #2260fd;outline-offset:6px}
 button canvas{pointer-events:none}
 #console{
-  width:min(100%,1080px,111svh);container-type:inline-size;position:relative;
+  width:min(100%,1080px,108svh);container-type:inline-size;position:relative;
   display:flex;flex-direction:column;align-items:stretch;
   --shadow:#bd648f;
 }
@@ -112,6 +112,7 @@ footer{flex-direction:column;gap:1.8cqw;margin-top:3.3cqw;justify-content:center
 @media (hover:hover){.primary:hover,.square:hover,.secondary:hover{filter:brightness(1.055);transform:translateY(-2px)}}
 .square:active,.primary:active,.secondary:active{transform:translateY(var(--stroke));--lift:0px}
 .hint{font-size:clamp(13px,1.77cqw,19px);color:#775070;line-height:1.2;text-align:center}
+.hint small{display:block;margin-top:.38em;font-size:.88em;color:#85385e;text-wrap:balance}
 #callout{
   position:absolute;left:50%;top:26%;transform:translateX(-50%);white-space:nowrap;
   pointer-events:none;background:var(--paper);border:var(--stroke) solid var(--ink);border-radius:6px;
@@ -147,7 +148,7 @@ dialog p{margin:12px 0}
 .smash{animation:smash .54s steps(5)}
 @keyframes smash{0%{transform:scale(1.45)}50%{transform:scale(.82)}75%{transform:scale(1.24)}}
 @media (max-aspect-ratio: 4/5), (max-width:620px) and (orientation:portrait){
-  #console{width:min(100%,54svh,610px)}
+  #console{width:min(100%,52.5svh,610px)}
   header{height:15cqw;margin:0 0 3cqw}
   h1{position:static;transform:none;flex:1;min-width:0;margin:0 2cqw;overflow:hidden}
   h1 canvas{width:124%;margin-left:-12%;transform:scaleY(1.25);filter:drop-shadow(0 1px #f092ba)}
@@ -253,7 +254,9 @@ dialog p{margin:12px 0}
     <footer>
       <button id="play" class="primary"><i class="playIcon"></i>Играть</button>
       <button id="pause" class="secondary" hidden><i class="pauseIcon"></i>Пауза</button>
-      <div class="hint"><span id="hint"></span></div>
+      <div class="hint"><span id="hint"></span>
+        <small>Трое из четырёх без сердец — игра окончена</small>
+      </div>
     </footer>
   </main>
 
@@ -263,7 +266,7 @@ dialog p{margin:12px 0}
     <section id="instructions" hidden>
       <p>Нажми на четверть поля, откуда летит товар. Карта останется там до следующего нажатия. Через 6 секунд бездействия усач опустит руку.</p>
       <p>Каждая покупка приносит очки и опыт, а заказчику возвращает сердечко. С каждым уровнем корзина растёт, а товары летят быстрее.</p>
-      <p>Пропустишь товар — он попадёт в корзину. Если товар не поместится, заказчик потеряет сердце. Когда погаснут все 12 сердец, игра окончена.</p>
+      <p>Пропустишь товар — он попадёт в корзину. Если товар не поместится, заказчик потеряет сердце. Игра закончится, когда у троих из четырёх родственников одновременно не останется сердец.</p>
       <p class="cardTip"><canvas id="cardIcon" width="18" height="18"></canvas><span>Когда корзина заполнится наполовину, начнут появляться карты WB. Поймай мигающую карту и купи всё разом!</span></p>
       <p>Кнопка с нотой управляет музыкой, а динамик — всеми звуками игры.</p>
       <p class="keyTip">Клавиши Q и W отвечают за верхний ряд, A и S — за нижний. Пауза по Esc или P.</p>
@@ -343,6 +346,8 @@ dialog p{margin:12px 0}
 
     get capacity() { return BASE_CAPACITY + LEVEL_GAIN * (this.level - 1); }
     get xpMax() { return BASE_CAPACITY + LEVEL_GAIN * this.level; }
+    // Fraction of the way from the opening cadence to the fastest deliveries.
+    get pace() { return 1 - 0.84 ** (this.level - 1); }
 
     aim(lane) {
       if (this.over || !LANES.includes(lane)) return false;
@@ -404,7 +409,7 @@ dialog p{margin:12px 0}
       const lane = this._nextLane(card);
       const kind = card ? 'card' : this._product(lane);
       const travel = 0.94 + 1.12 * 0.90 ** (this.level - 1);
-      const spacing = 0.45 + 0.76 * 0.84 ** (this.level - 1);
+      const spacing = 0.45 + 0.76 * (1 - this.pace);
       const previous = this.orders[this.orders.length - 1];
       // Faster orders from a new level must still leave time to switch hands.
       const arrivesAt = Math.max(this._now + travel, previous ? previous.arrivesAt + 0.42 : 0);
@@ -435,7 +440,7 @@ dialog p{margin:12px 0}
       } else {
         const lane = order.lane;
         this.hearts[lane] = Math.max(0, this.hearts[lane] - 1);
-        this.over = this.hearts.every(h => h === 0);
+        this.over = this.hearts.filter(h => h === 0).length >= 3;
         this._notify('lost', order);
         if (this.over) this._emit({type: 'over', score: this.score});
       }
@@ -1682,13 +1687,13 @@ dialog p{margin:12px 0}
   globalThis.createScene=scene;
 })();
 
-// Original 32-bar chiptune. The whole score is rendered once on a sixteenth-note
-// grid so animation frames and timer throttling can't change the rhythm.
+// Original 32-bar chiptune. Each tempo uses the same instruments on a shorter
+// sixteenth-note grid, independent of animation frames and browser timers.
 (() => {
   'use strict';
   const bpm=119, bars=32, rate=24000;
-  const step=rate*60/bpm/4;
-  const length=Math.round(bars*16*step);
+  const baseStep=rate*60/bpm/4;
+  const length=Math.round(bars*16*baseStep);
   const tau=Math.PI*2;
   const pitch=midi=>440*2**((midi-69)/12);
 
@@ -1720,7 +1725,7 @@ dialog p{margin:12px 0}
   function tone(voice,note,sixteenths){
     const freq=pitch(note);
     const bass=voice==='bass', key=voice==='key', bell=voice==='bell';
-    const sample=new Float32Array(Math.round(step*sixteenths));
+    const sample=new Float32Array(Math.round(baseStep*sixteenths));
     const attack=(bass ? .003 : .005)*rate,release=(bass ? .017 : .024)*rate;
     let phase=0,filtered=0;
     for(let i=0;i<sample.length;i++){
@@ -1765,10 +1770,11 @@ dialog p{margin:12px 0}
     'F','F','Db','Eb','Ab','Eb','Db','C'
   ];
 
+  // Only note placement changes with the tempo. Reuse the short waveforms.
+  const drums={},samples=new Map();
   function render(left,right=left){
-    const stereo=left!==right;
-    const drums={},samples=new Map();
-    for(const name of ['kick','clap','hat','open'])drums[name]=percussion(name);
+    const stereo=left!==right, length=left.length, step=length/(bars*16);
+    for(const name of ['kick','clap','hat','open'])drums[name]??=percussion(name);
     function mix(sample,at,gain,pan=0){
       const offset=Math.round(at*step)%length;
       const l=gain*(stereo?1-pan:1),r=gain*(1+pan);
@@ -1890,46 +1896,73 @@ dialog p{margin:12px 0}
   const clips = new Map(), players = new Map(), active = new Map();
   const channels = ["ui", "event", "jingle", "voice"];
   const volume = .175;
-  let track = null, offset = 0;
+  let track = null, position = 0;
+
+  // Keep the playhead as a fraction of the 32 bars, not seconds. A shorter
+  // loop can then pick up at the same note, including after a pause.
+  function phase(now) {
+    return ((now - track.start) / track.source.buffer.duration) % 1;
+  }
+
+  function playLoop(clip, speed, restart) {
+    const now = context.currentTime;
+    const gain = track?.gain || context.createGain();
+    const fade = context.createGain();
+    if (track) {
+      position = phase(now);
+      // Crossfade just the two loops; leave the voice ducking envelope intact.
+      track.fade.gain.setValueAtTime(1, now);
+      track.fade.gain.linearRampToValueAtTime(0, now + .025);
+      track.source.stop(now + .025);
+      fade.gain.setValueAtTime(0, now);
+      fade.gain.linearRampToValueAtTime(1, now + .025);
+    } else {
+      gain.connect(context.destination);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(volume, now + (restart ? .3 : .045));
+    }
+    const source = context.createBufferSource();
+    source.buffer = clip;
+    source.loop = true;
+    source.connect(fade);
+    fade.connect(gain);
+    const offset = position * clip.duration;
+    source.start(now, offset);
+    track = {source, gain, fade, speed, start: now - offset};
+  }
 
   // Keep the instrumental independent from short jingles and voice clips.
   // A new BufferSource on resume reuses the rendered buffer and the playhead.
-  function background(on, restart = false) {
+  function background(on, restart = false, pace = 0) {
     if (track && (!on || restart)) {
-      const {source, gain, start} = track;
+      const {source, gain} = track;
       if (gain) {
         const now = gain.context.currentTime;
-        offset = (now - start) % source.buffer.duration;
+        position = phase(now);
         gain.gain.cancelScheduledValues(now);
         gain.gain.setTargetAtTime(0, now, .003);
         source.stop(now + .02);
       } else {
         source.pause();
-        offset = source.currentTime;
+        position = source.currentTime * ChipScore.rate / ChipScore.length;
       }
       track = null;
     }
-    if (restart) offset = 0;
-    if (!on || !enabled || track) return;
+    if (restart) position = 0;
+    if (!on || !enabled) return;
+    const {rate, length, render, bpm} = ChipScore;
+    const speed = (bpm + Math.round(12 * pace)) / bpm;
+    if (track?.speed === speed) return;
     unlock();
-    const {rate, length, render} = ChipScore;
     let clip = clips.get("backing");
     if (context) {
-      if (!clip) {
-        clip = context.createBuffer(2, length, rate);
+      const frames = Math.round(length / speed);
+      if (clip?.length !== frames) {
+        clip = context.createBuffer(2, frames, rate);
         render(clip.getChannelData(0), clip.getChannelData(1));
         clips.set("backing", clip);
       }
-      const source = context.createBufferSource(), gain = context.createGain();
-      source.buffer = clip;
-      source.loop = true;
-      source.connect(gain);
-      gain.connect(context.destination);
-      const now = context.currentTime;
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(volume, now + (restart ? .3 : .045));
-      source.start(now, offset);
-      track = {source, gain, start: now - offset};
+      playLoop(clip, speed, restart);
     } else if (globalThis.Audio) {
       if (!clip) {
         const mono = new Float32Array(length);
@@ -1938,8 +1971,11 @@ dialog p{margin:12px 0}
         clip.loop = true;
         clips.set("backing", clip);
       }
-      clip.currentTime = offset;
-      track = {source: clip};
+      clip.preservesPitch = true;
+      clip.playbackRate = speed;
+      if (track) { track.speed = speed; return; }
+      clip.currentTime = position * length / rate;
+      track = {source: clip, speed};
       clip.play()?.catch(() => { if (track?.source === clip) track = null; });
     }
   }
@@ -2102,7 +2138,7 @@ dialog p{margin:12px 0}
     catch{id('memory').hidden=false;}
   }
   function syncMusic(restart=false){
-    sfx.background(sound&&music&&mode==='playing'&&!popup.open&&!document.hidden,restart);
+    sfx.background(sound&&music&&mode==='playing'&&!popup.open&&!document.hidden,restart,game?.pace);
   }
   function updateSound(){
     sfx.setEnabled(sound);
@@ -2211,6 +2247,7 @@ dialog p{margin:12px 0}
       }
       case 'level':
         if(power){power.level=e.level;return;}
+        syncMusic();
         showMessage('Уровень '+game.level,1.08);sfx.play('level');return;
       case 'card':
         power={...e,age:0,hit:false};
@@ -2253,7 +2290,7 @@ dialog p{margin:12px 0}
       showMessage('КЭШ МОЖЕМ!',.85,'+'+number(power.value));
     }
     if(u>1.25){
-      if(power.level){showMessage('Уровень '+power.level,1.04);sfx.play('level');}
+      if(power.level){syncMusic();showMessage('Уровень '+power.level,1.04);sfx.play('level');}
       power=null;
     }
   }
