@@ -662,7 +662,7 @@ dialog p{margin:12px 0}
   const ink='#301d46', hair='#352035', mid='#592c3d', light='#864145', shine='#bd6251';
   const skin='#ffbd85', bright='#ffdaa0', edge='#ad4b52', shade='#f28364', blush='#fc6967';
   const green='#0dad69', dark='#086559', mint='#45d883', white='#fffbee';
-  function head({rect:r,oval:o,poly:p,line:l,box:b},blink=false,shout=false,low=false) {
+  function head({rect:r,oval:o,poly:p,line:l,box:b},c,blink=false,shout=false,low=false,lean=0) {
     // Swept forelock, closely cropped sides and a visible temple.
     p(ink,-14,20,-15,13,-17,9,-17,5,-14,7,-14,3,-11,4,-7,1,1,0,8,2,10,5,13,6,16,11,16,20,12,25,-14,25);
     p(mid,-14,9,-11,10,-12,6,-9,6,-6,3,2,2,7,3,9,7,12,7,14,11,13,18,-13,17);
@@ -673,24 +673,27 @@ dialog p{margin:12px 0}
 
     // High cheekbones taper into the chin, with a narrow rim of shadow.
     o(ink,-13,22,3,4); o(shade,-13,22,2,3);
-    p(ink,-14,13,13,13,13,26,10,31,5,36,1,38,-6,38,-10,35,-13,30,-14,24);
-    p(shade,-12,14,11,13,11,26,9,30,4,35,0,37,-5,37,-9,34,-12,29);
-    p(skin,-12,15,-6,12,0,13,5,10,10,14,9,24,7,30,3,34,-1,36,-5,36,-10,31,-12,26);
+    // On the downbeat the forehead leads, the chin stays closer to the collar.
+    p(ink,-14,13,13,13,13,26,10-lean,31,5-lean,36,1-lean,38,-6-lean,38,-10-lean,35,-13,30,-14,24);
+    p(shade,-12,14,11,13,11,26,9-lean,30,4-lean,35,-lean,37,-5-lean,37,-9-lean,34,-12,29);
+    p(skin,-12,15,-6,12,0,13,5,10,10,14,9,24,7-lean,30,3-lean,34,-1-lean,36,-5-lean,36,-10-lean,31,-12,26);
     p(hair,7,12,12,12,12,22,10,23,9,17);
     p(ink,-14,13,-8,11,-1,11,5,9,2,12,-3,13,-10,13,-13,14);
     r(skin,-11,14,8,3); r(bright,-10,14,4); r(bright,0,14,4);
-    o(ink,13,22,3,4); o(skin,13,22,2,3);
-    l(edge,12,23,13,21,14,21); r(shade,13,23,2);
+    o(ink,13,22+lean,3,4); o(skin,13,22+lean,2,3);
+    l(edge,12,23+lean,13,21+lean,14,21+lean); r(shade,13,23+lean,2);
 
     const ey=low?20:19;
     p(hair,-12,ey-2,-11,ey-4,-8,ey-4,-6,ey-3,-10,ey-3);
-    p(hair,-1,ey-4,2,ey-5,5,ey-4,6,ey-2,3,ey-3,-1,ey-3);
-    for(const x of [-9,2]) {
-      if(blink) { l(ink,x-2,ey+2,x+1,ey+2,x+2,ey+3); continue; }
-      b(white,x-2,ey-1,5,6,1);
-      b(ink,x-2,ey-1,3,6); r(white,x-1,ey);
+    const far=ey+lean;
+    p(hair,-1,far-4,2,far-5,5,far-4,6,far-2,3,far-3,-1,far-3);
+    for(const [x,y] of [[-9,ey],[2,far]]) {
+      if(blink) { l(ink,x-2,y+2,x+1,y+2,x+2,y+3); continue; }
+      b(white,x-2,y-1,5,6,1);
+      b(ink,x-2,y-1,3,6); r(white,x-1,y);
     }
-    r(blush,-12,25,3); r(blush,5,24,3,2);
+    r(blush,-12,25,3); r(blush,5,24+lean,3,2);
+    c.translate(-lean,lean);
     if(shout) {
       o(ink,-3,32,4,4); r('#fa6267',-5,33,5,2); r(white,-5,30,5,2);
     } else {
@@ -718,7 +721,7 @@ dialog p{margin:12px 0}
     g({'#':white},x+4,y+4,flip?logo.map(row=>[...row.padEnd(13)].reverse().join('')):logo);
     r('#ffcd56',x+chip,y+12,3,2); r('#fff495',x+chip,y+12,2);
   }
-  function figure(lane,blink=false) {
+  function figure(lane,blink=false,sway=0) {
     const rest=lane<0, smash=lane===4, up=lane<2&&!rest, right=lane===1||lane===3;
     return sprite(120,100,60,4,(d,c)=>{
       const {rect:r,box:b,poly:p,line:l}=d;
@@ -789,11 +792,11 @@ dialog p{margin:12px 0}
         b(ink,-21,52,10,9,3); b(skin,-20,53,8,7,2);
         card(d,-26,56,false);
       }
-      c.translate(up?-2:rest?0:-4,0);
-      head(d,blink,smash,!up&&!rest);
+      c.translate(up?-2:rest?sway:-4,Math.round(sway*2/3));
+      head(d,c,blink,smash,!up&&!rest,Math.round(sway/3));
     },1);
   }
-  globalThis.Hero={figure,portrait:()=>sprite(46,45,23,2,d=>head(d))};
+  globalThis.Hero={figure,portrait:()=>sprite(46,45,23,2,head)};
 })();
 
 (() => {
@@ -1587,6 +1590,10 @@ dialog p{margin:12px 0}
   const demo=['headphones','ball','perfume','yarn'];
   const actors=[0,1,2,3].map(i=>[Family.figure(i),Family.figure(i,true)]);
   const hero=Array.from({length:6},(_,i)=>[Hero.figure(i-1),Hero.figure(i-1,true)]);
+  // One nod per beat. Let the head settle at each end, then dip a little
+  // faster than it rises. Reuse the neutral pose and both blink states.
+  const idle=[-3,-2,-1,0,1,2,3].map(x=>x?[Hero.figure(-1,false,x),Hero.figure(-1,true,x)]:hero[0]);
+  const nod=[6,6,6,5,5,4,3,2,1,1,0,0,0,1,2,3,4,5];
   const small=matchMedia('(prefers-reduced-motion: reduce)');
   function scene(canvas) {
     const c=canvas.getContext('2d'), d=pen(c);
@@ -1610,7 +1617,7 @@ dialog p{margin:12px 0}
         };
       });
     }
-    function draw({game,menu,time,fx,power}) {
+    function draw({game,menu,time,beat=0,fx,power}) {
       const moving=!small.matches;
       const t=moving?time:0;
       const lane=menu?0:game.lane;
@@ -1648,7 +1655,8 @@ dialog p{margin:12px 0}
         }
       } else if(moving&&fx.some(f=>f.type==='catch'&&f.age<.12)) lift=2;
       const blink=!!t&&t%4.5>4.36&&!power;
-      if(!power?.striking)c.drawImage(hero[pose+1][+blink],cx-60+dx,feet-84-lift);
+      const frames=pose===-1&&moving?idle[nod[Math.floor(beat%1*nod.length)]]:hero[pose+1];
+      if(!power?.striking)c.drawImage(frames[+blink],cx-60+dx,feet-84-lift);
       const goods=menu?demo.map((kind,i)=>({kind,lane:i,progress:[.38,.53,.48,.46][i]})):game.orders;
       for(const order of goods) {
         const [x,y]=paths[order.lane](order.progress);
@@ -1850,7 +1858,7 @@ dialog p{margin:12px 0}
       }
     }
   }
-  const score={rate,length,bpm,render};
+  const score={rate,length,bpm,beats:bars*4,tempo:(pace=0)=>bpm+Math.round(12*pace),render};
   if(typeof module!=='undefined'&&module.exports)module.exports=score;
   else globalThis.ChipScore=score;
 })();
@@ -1915,8 +1923,19 @@ dialog p{margin:12px 0}
 
   // Keep the playhead as a fraction of the 32 bars, not seconds. A shorter
   // loop can then pick up at the same note, including after a pause.
-  function phase(now) {
-    return ((now - track.start) / track.source.buffer.duration) % 1;
+  function phase(now = track.gain?.context.currentTime) {
+    const {gain, source, start} = track;
+    // The media element already advances currentTime at its playbackRate.
+    const loops = gain ? (now - start) / source.buffer.duration
+      : source.currentTime * ChipScore.rate / ChipScore.length;
+    return loops % 1;
+  }
+
+  function beat() {
+    if (!enabled || !track) return null;
+    const {gain, source} = track;
+    if (gain ? gain.context.state !== "running" : source.paused || source.ended) return null;
+    return phase() * ChipScore.beats;
   }
 
   function playLoop(clip, speed, restart) {
@@ -1959,14 +1978,14 @@ dialog p{margin:12px 0}
         source.stop(now + .02);
       } else {
         source.pause();
-        position = source.currentTime * ChipScore.rate / ChipScore.length;
+        position = phase();
       }
       track = null;
     }
     if (restart) position = 0;
     if (!on || !enabled) return;
-    const {rate, length, render, bpm} = ChipScore;
-    const speed = (bpm + Math.round(12 * pace)) / bpm;
+    const {rate, length, render, bpm, tempo} = ChipScore;
+    const speed = tempo(pace) / bpm;
     if (track?.speed === speed) return;
     unlock();
     let clip = clips.get("backing");
@@ -1990,8 +2009,9 @@ dialog p{margin:12px 0}
       clip.playbackRate = speed;
       if (track) { track.speed = speed; return; }
       clip.currentTime = position * length / rate;
-      track = {source: clip, speed};
-      clip.play()?.catch(() => { if (track?.source === clip) track = null; });
+      const playing = {source: clip, speed};
+      track = playing;
+      clip.play()?.catch(() => { if (track === playing) track = null; });
     }
   }
 
@@ -2109,7 +2129,7 @@ dialog p{margin:12px 0}
     if (!enabled) stop();
   }
 
-  globalThis.sfx = {unlock, play, setEnabled, stop, background};
+  globalThis.sfx = {unlock, play, setEnabled, stop, background, beat};
 })();
 
 (() => {
@@ -2212,7 +2232,7 @@ dialog p{margin:12px 0}
     el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);
   }
 
-  let mode='menu',game,fx=[],power=null,time=0,previous=0,lastPaint=0,notice=0,dialogMode=null;
+  let mode='menu',game,fx=[],power=null,time=0,beat=0,previous=0,lastPaint=0,notice=0,dialogMode=null;
   function showMessage(label,duration,sub=''){
     const el=id('callout');
     el.hidden=false;
@@ -2232,7 +2252,7 @@ dialog p{margin:12px 0}
     if(popup.open)popup.close();
     dialogMode=null;
     document.activeElement?.blur();
-    sfx.stop();power=null;fx=[];time=0;previous=0;
+    sfx.stop();power=null;fx=[];time=0;beat=0;previous=0;
     id('callout').hidden=true;
     strike.hidden=true;
     mode=menu?'menu':'playing';
@@ -2310,7 +2330,7 @@ dialog p{margin:12px 0}
     }
   }
 
-  function paint(){scene.draw({game,menu:mode==='menu',time,fx,power});}
+  function paint(){scene.draw({game,menu:mode==='menu',time,beat,fx,power});}
   function frame(now){
     const dt=previous?Math.min((now-previous)/1000,.1):0;previous=now;
     if(!popup.open&&!document.hidden){
@@ -2319,6 +2339,8 @@ dialog p{margin:12px 0}
         fx=fx.filter(f=>(f.age+=dt)<.75);
         if(power){power.age+=dt;punch();}
         else game.step(dt);
+        // Follow the audio clock when available, keep the same rhythm on mute.
+        beat=sfx.beat()??(beat+dt*ChipScore.tempo(game.pace)/60)%ChipScore.beats;
         if(time>=notice)id('callout').hidden=true;
       }
       if(mode==='playing'||(mode==='menu'&&!reduced.matches&&now-lastPaint>65)){
