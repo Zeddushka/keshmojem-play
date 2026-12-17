@@ -149,8 +149,8 @@ dialog p{margin:12px 0}
 @media (max-aspect-ratio: 4/5), (max-width:620px) and (orientation:portrait){
   #console{width:min(100%,54svh,610px)}
   header{height:15cqw;margin:0 0 3cqw}
-  h1{width:61%;left:45%;overflow:hidden}
-  h1 canvas{width:122%;margin-left:-11%;transform:scaleY(1.25);filter:drop-shadow(0 1px #f092ba)}
+  h1{position:static;transform:none;flex:1;min-width:0;margin:0 2cqw;overflow:hidden}
+  h1 canvas{width:124%;margin-left:-12%;transform:scaleY(1.25);filter:drop-shadow(0 1px #f092ba)}
   .square{height:clamp(32px,10.05cqw,48px)}
   .tools{gap:1.6cqw}
   .readout{top:7%;font-size:3.6cqw}
@@ -180,11 +180,11 @@ dialog p{margin:12px 0}
 @media (orientation:landscape) and (max-height:550px){
   body{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
   #console{width:min(100%,194svh);display:grid;grid-template-columns:72% 24%;align-items:center;gap:4%}
-  header{position:absolute;right:0;top:16cqw;display:flex;height:auto;width:24%;z-index:2;margin:0}
-  h1{width:110%;left:50%;top:-9.5cqw;overflow:hidden} h1 canvas{width:122%;margin-left:-11%}
-  .square{height:6.7cqw}
+  header{position:absolute;right:-1%;top:16cqw;height:auto;width:26%;z-index:2;margin:0}
+  h1{width:100%;top:-9.5cqw;overflow:hidden} h1 canvas{width:124%;margin-left:-12%}
+  .square{height:5.75cqw}
   .frame{grid-column:1}
-  .tools{gap:1.45cqw}
+  .tools{gap:1cqw}
   .stats{padding:1cqw 1.1cqw 1.45cqw}
   .meters{padding-right:1.5cqw;gap:1cqw}
   .portrait{width:4cqw}
@@ -210,7 +210,10 @@ dialog p{margin:12px 0}
 <body>
   <main id="console" data-view="menu">
     <header>
-      <button class="square" id="records" aria-label="Рекорды" title="Рекорды"></button>
+      <div class="tools">
+        <button class="square" id="records" aria-label="Рекорды" title="Рекорды"></button>
+        <button class="square" id="music" aria-label="Выключить музыку" aria-pressed="true" title="Музыка"></button>
+      </div>
       <h1 id="title" aria-label="Кэш можем!"></h1>
       <div class="tools">
         <button class="square" id="sound" aria-label="Выключить звук" aria-pressed="true" title="Звук"></button>
@@ -262,6 +265,7 @@ dialog p{margin:12px 0}
       <p>Каждая покупка приносит очки и опыт, а заказчику возвращает сердечко. С каждым уровнем корзина растёт, а товары летят быстрее.</p>
       <p>Пропустишь товар — он попадёт в корзину. Если товар не поместится, заказчик потеряет сердце. Когда погаснут все 12 сердец, игра окончена.</p>
       <p class="cardTip"><canvas id="cardIcon" width="18" height="18"></canvas><span>Когда корзина заполнится наполовину, начнут появляться карты WB. Поймай мигающую карту и купи всё разом!</span></p>
+      <p>Кнопка с нотой управляет музыкой, а динамик — всеми звуками игры.</p>
       <p class="keyTip">Клавиши Q и W отвечают за верхний ряд, A и S — за нижний. Пауза по Esc или P.</p>
       <div id="offline" role="status"></div>
     </section>
@@ -595,6 +599,18 @@ dialog p{margin:12px 0}
         o(yellow,11,9,4,4);r(yellow,6,3,10,7);r('#ffed72',6,3,12,2);
         r(white,8,5,2,4);r(white,10,10);r(yellow,10,15,2,3);
         b(ink,6,17,12,5);r('#b86445',7,18,10,2);r(yellow,9,18,6,2);
+      }else if(type==='music'||type==='musicOff'){
+        const on=type==='music', fill=on?'#a16aff':'#9f90ae';
+        p(ink,7,5,20,2,20,8,7,11);
+        p(fill,9,6,18,4,18,6,9,8);
+        for(const [x,y] of [[6,18],[16,15]]){
+          r(ink,x+1,y-10,4,11);
+          o(ink,x,y,4,3);
+          o(fill,x,y,2,1);
+          r(fill,x+3,y-9,1,9);
+          r(white,x-1,y-1,2);
+        }
+        if(!on)for(let i=0;i<3;i++) l('#d60a71',2+i,3,19+i,20);
       }else if(type==='sound'||type==='mute'){
         p(ink,2,9,6,9,11,4,13,4,13,20,11,20,6,15,2,15);
         p(type==='sound'?'#23d08b':'#9f90ae',4,10,7,10,11,6,11,18,7,14,4,14);
@@ -1666,6 +1682,158 @@ dialog p{margin:12px 0}
   globalThis.createScene=scene;
 })();
 
+// Original 32-bar chiptune. The whole score is rendered once on a sixteenth-note
+// grid so animation frames and timer throttling can't change the rhythm.
+(() => {
+  'use strict';
+  const bpm=119, bars=32, rate=24000;
+  const step=rate*60/bpm/4;
+  const length=Math.round(bars*16*step);
+  const tau=Math.PI*2;
+  const pitch=midi=>440*2**((midi-69)/12);
+
+  function percussion(kind) {
+    const kick=kind==='kick', clap=kind==='clap', open=kind==='open';
+    const sample=new Float32Array(Math.round(rate*(kick ? .30 : clap ? .17 : open ? .15 : .045)));
+    let last=0, seed=8217, low=0;
+    for(let i=0;i<sample.length;i++) {
+      const t=i/rate;
+      // Noise channel with a different filter and release for each hit.
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const noise=seed/2147483648-1;
+      const high=noise-last;
+      low+=.5*(noise-low);last=noise;
+      if(kick){
+        const body=Math.sin(tau*(52*t+2.25*(1-Math.exp(-65*t))));
+        sample[i]=Math.tanh(1.7*body)*Math.exp(-14*t)+.21*high*Math.exp(-350*t);
+      }else if(clap){
+        const snap=t<.028?Math.exp(-160*(t%.009)):0;
+        sample[i]=.38*Math.sin(tau*193*t)*Math.exp(-40*t)+
+          (low+.18*high)*(.8*Math.exp(-24*t)+.42*snap);
+      }else{
+        sample[i]=high*Math.exp(-(open?28:99)*t)*.64;
+      }
+    }
+    return sample;
+  }
+
+  function tone(voice,note,sixteenths){
+    const freq=pitch(note);
+    const bass=voice==='bass', key=voice==='key', bell=voice==='bell';
+    const sample=new Float32Array(Math.round(step*sixteenths));
+    const attack=(bass ? .003 : .005)*rate,release=(bass ? .017 : .024)*rate;
+    let phase=0,filtered=0;
+    for(let i=0;i<sample.length;i++){
+      const t=i/rate,u=i/sample.length;
+      phase+=freq/rate*(1+(bass ? .055 : bell ? .015 : .009)*Math.exp(-115*t));
+      if(phase>=1)phase-=1;
+      const triangle=Math.round(15*(1-4*Math.abs(phase-.5)))/15;
+      const duty=key ? .25 : bell ? .125 : .5;
+      const pulse=phase<duty?1-duty:-duty;
+      // Round off the pulse edges. A narrow, bright attack gives way to a softer tail.
+      const wave=bass ? .76*triangle+.47*pulse :
+        bell ? .87*triangle+.34*pulse : key ? .96*pulse+.30*triangle : 1.25*pulse+.36*triangle;
+      filtered+=(wave-filtered)*(bass ? .11 : key ? .21 : .35);
+      const envelope=Math.min(1,i/attack,(sample.length-1-i)/release);
+      sample[i]=filtered*envelope*(bass?1-.36*u:key?(1-u)**2:1-.77*u);
+    }
+    return sample;
+  }
+
+  // Pairs of bars trade short questions and answers. Each triple is the
+  // sixteenth, MIDI note and length in sixteenths.
+  const hook=[
+    [[2,72,1.3],[5,68,.8],[6,72,1.45],[10,77,2.1],[13,75,.9],[14,72,1.4]],
+    [[3,68,1.25],[6,70,1.2],[11,65,2.5]],
+    [[2,72,1.3],[5,68,.8],[6,72,1.45],[10,79,1.4],[12,77,1.4],[15,75,.8]],
+    [[2,72,2.1],[6,70,1.25],[9,68,1.2],[11,67,1.25],[14,65,1.55]]
+  ];
+  const reply=[
+    [[0,68,2.4],[3,72,1.2],[6,75,1.25],[10,72,2.3],[14,68,1.1]],
+    [[2,70,1.1],[5,67,1.1],[7,63,2.6],[13,67,1.15]],
+    [[0,65,1.6],[3,68,1.1],[6,72,2.1],[10,77,1.2],[13,72,1.6]],
+    [[2,70,1.1],[4,68,1.4],[7,67,1.2],[10,63,1.3],[14,60,1.1]]
+  ];
+  const harmony={
+    F:[41,65,68,72], Db:[37,65,68,73], Ab:[32,63,68,72],
+    Eb:[39,63,67,70], Bb:[34,65,70,73], C:[36,64,67,70]
+  };
+  const progression=[
+    'F','F','Db','Eb','F','F','Bb','C',
+    'Ab','Eb','Db','Eb','Ab','Eb','Bb','C',
+    'F','F','Db','Eb','F','F','Bb','C',
+    'F','F','Db','Eb','Ab','Eb','Db','C'
+  ];
+
+  function render(left,right=left){
+    const stereo=left!==right;
+    const drums={},samples=new Map();
+    for(const name of ['kick','clap','hat','open'])drums[name]=percussion(name);
+    function mix(sample,at,gain,pan=0){
+      const offset=Math.round(at*step)%length;
+      const l=gain*(stereo?1-pan:1),r=gain*(1+pan);
+      for(let i=0,k=offset;i<sample.length;i++,k++){
+        if(k===length)k=0;
+        left[k]+=sample[i]*l;
+        if(stereo)right[k]+=sample[i]*r;
+      }
+    }
+    function play(voice,at,note,duration,gain,pan=0){
+      const key=voice+':'+note+':'+duration;
+      if(!samples.has(key))samples.set(key,tone(voice,note,duration));
+      mix(samples.get(key),at,gain,pan);
+    }
+    for(let bar=0;bar<bars;bar++){
+      const start=bar*16, part=bar%8, turn=part===7;
+      const sparse=bar>=16&&bar<20;
+      const [root,...chord]=harmony[progression[bar]];
+      // Four-to-the-floor kick, syncopated bass and slightly late hats.
+      for(let beat=0;beat<4;beat++){
+        const at=start+beat*4;
+        if(!(turn&&beat===3)&&(!sparse||beat%2===0))mix(drums.kick,at,.77);
+        if(beat%2&&!sparse)mix(drums.clap,at+.035,.43);
+        if(!sparse||beat%2)mix(drums[beat===3&&!turn?'open':'hat'],at+2.04,.205,beat%2 ? .22 : -.22);
+        if(bar%2&&beat!==2)mix(drums.hat,at+3.09,.075,-.3);
+      }
+      if(turn){
+        for(const i of [12,14,15]) mix(drums.clap,start+i,i===12 ? .34 : .24,(i-13)*.18);
+      }
+      const pattern=bar%2?
+        [[0,0,1.6],[3,12,.85],[5,0,1.65],[8,0,1.3],[10,7,1.5],[14,0,1.3]]:
+        [[0,0,1.6],[2,0,1.5],[6,12,1.1],[8,0,1.5],[11,7,.9],[13,0,1.9]];
+      for(const [at,n,dur] of pattern){
+        if(turn&&at>=12)continue;
+        play('bass',start+at,root+n,dur,n===12 ? .37 : .5);
+      }
+      for(const at of (sparse?[6]:[3,7,14])){
+        if(turn&&at===14)continue;
+        chord.forEach((n,j)=>play('key',start+at+j*.034,n,1.88,.113,(j-1)*.34));
+      }
+      // Short interlude in the middle; leave space between the lead phrases.
+      const answer=bar>=8&&bar<16||bar>=28;
+      if(!sparse&&bar!==5&&bar!==21&&!turn){
+        const melody=(answer?reply:hook)[bar%4];
+        for(const [at,n,dur] of melody){
+          const voice=answer?'bell':'lead';
+          const vol=answer ? .235 : .208;
+          play(voice,start+at,n,dur,vol,answer ? -.08 : .08);
+          play(voice,start+at+3,n,dur,vol*.18,answer ? .48 : -.48);
+        }
+      }
+      if(turn||sparse||bar===5||bar===21||bar>=24){
+        const steps=turn?[2,4,6,9,10,11,12]:sparse?[2,5,7,10,13,15]:[2,6,10,14];
+        steps.forEach((at,i)=>{
+          const n=chord[[0,1,2,1,0,2,1][i]]+(turn&&i>3?12:0);
+          play('bell',start+at,n,.87,sparse||turn ? .19 : .115,i%2 ? .35 : -.35);
+        });
+      }
+    }
+  }
+  const score={rate,length,bpm,render};
+  if(typeof module!=='undefined'&&module.exports)module.exports=score;
+  else globalThis.ChipScore=score;
+})();
+
 (() => {
   "use strict";
 
@@ -1706,17 +1874,84 @@ dialog p{margin:12px 0}
   }
 
   // The fallback player accepts the same samples as mono 8-bit PCM WAV.
-  function wav(pcm) {
+  function wav(pcm, gain = 1) {
     const le = n => String.fromCharCode(n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24);
     const header = "RIFF" + le(36 + pcm.length) + "WAVEfmt " + le(16) +
       "\x01\x00\x01\x00" + le(rate) + le(rate) + "\x01\x00\x08\x00data" + le(pcm.length);
-    const bytes = Uint8Array.from(pcm, n => Math.round(128 + n * 127));
-    return "data:audio/wav;base64," + btoa(header + String.fromCharCode(...bytes));
+    const bytes = Uint8Array.from(pcm, n => Math.round(128 + gain * n * 127));
+    let data = header;
+    for (let i = 0; i < bytes.length; i += 16384) {
+      data += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    }
+    return "data:audio/wav;base64," + btoa(data);
   }
 
   let enabled = true, context;
   const clips = new Map(), players = new Map(), active = new Map();
-  const channels = ["ui", "event", "music", "voice"];
+  const channels = ["ui", "event", "jingle", "voice"];
+  const volume = .175;
+  let track = null, offset = 0;
+
+  // Keep the instrumental independent from short jingles and voice clips.
+  // A new BufferSource on resume reuses the rendered buffer and the playhead.
+  function background(on, restart = false) {
+    if (track && (!on || restart)) {
+      const {source, gain, start} = track;
+      if (gain) {
+        const now = gain.context.currentTime;
+        offset = (now - start) % source.buffer.duration;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setTargetAtTime(0, now, .003);
+        source.stop(now + .02);
+      } else {
+        source.pause();
+        offset = source.currentTime;
+      }
+      track = null;
+    }
+    if (restart) offset = 0;
+    if (!on || !enabled || track) return;
+    unlock();
+    const {rate, length, render} = ChipScore;
+    let clip = clips.get("backing");
+    if (context) {
+      if (!clip) {
+        clip = context.createBuffer(2, length, rate);
+        render(clip.getChannelData(0), clip.getChannelData(1));
+        clips.set("backing", clip);
+      }
+      const source = context.createBufferSource(), gain = context.createGain();
+      source.buffer = clip;
+      source.loop = true;
+      source.connect(gain);
+      gain.connect(context.destination);
+      const now = context.currentTime;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(volume, now + (restart ? .3 : .045));
+      source.start(now, offset);
+      track = {source, gain, start: now - offset};
+    } else if (globalThis.Audio) {
+      if (!clip) {
+        const mono = new Float32Array(length);
+        render(mono);
+        clip = new Audio(wav(mono, volume));
+        clip.loop = true;
+        clips.set("backing", clip);
+      }
+      clip.currentTime = offset;
+      track = {source: clip};
+      clip.play()?.catch(() => { if (track?.source === clip) track = null; });
+    }
+  }
+
+  function duck(name) {
+    if (!track?.gain) return;
+    const level = track.gain.gain, now = track.gain.context.currentTime;
+    const hold = name === "power" ? .83 : name === "fast" ? .33 : .58;
+    level.cancelScheduledValues(now);
+    level.setTargetAtTime(volume * (name === "power" ? .23 : .54), now, .012);
+    level.setTargetAtTime(volume, now + hold, .092);
+  }
 
   function unlock() {
     if (!enabled) return;
@@ -1799,6 +2034,7 @@ dialog p{margin:12px 0}
   }
 
   function stop() {
+    background(false);
     for (const channel of channels) end(channel);
   }
 
@@ -1808,11 +2044,12 @@ dialog p{margin:12px 0}
     if (!context && !globalThis.Audio) return;
     if (name === "over" || name === "start") stop();
     if (name === "power" || name === "catch") {
-      const short = name === "catch" && untilNext < 0.70;
-      emit("voice", short ? "fast" : name, true);
+      const voice = name === "catch" && untilNext < 0.70 ? "fast" : name;
+      duck(voice);
+      emit("voice", voice, true);
     }
     if (name === "move" || name === "click") emit("ui", name);
-    else if (name === "level" || name === "start" || name === "over") emit("music", name);
+    else if (name === "level" || name === "start" || name === "over") emit("jingle", name);
     else emit("event", name);
   }
 
@@ -1821,7 +2058,7 @@ dialog p{margin:12px 0}
     if (!enabled) stop();
   }
 
-  globalThis.sfx = {unlock, play, setEnabled, stop};
+  globalThis.sfx = {unlock, play, setEnabled, stop, background};
 })();
 
 (() => {
@@ -1852,22 +2089,32 @@ dialog p{margin:12px 0}
   const reduced=matchMedia('(prefers-reduced-motion:reduce)');
   const scene=createScene(id('scene')),popup=id('popup');
   const storageKey='keshmojem:v1';
-  let scores=[],sound=true;
+  let scores=[],sound=true,music=true;
   try {
     const saved=JSON.parse(localStorage.getItem(storageKey));
     if(Array.isArray(saved?.scores)&&saved.scores.length===3&&
       saved.scores.every(r=>typeof r.name==='string'&&Number.isSafeInteger(r.score)&&r.score>=0))scores=saved.scores;
     sound=saved?.sound!==false;
+    music=saved?.music!==false;
   }catch{ id('memory').hidden=false; }
   function save() {
-    try{localStorage.setItem(storageKey,JSON.stringify({scores,sound}));}
+    try{localStorage.setItem(storageKey,JSON.stringify({scores,sound,music}));}
     catch{id('memory').hidden=false;}
+  }
+  function syncMusic(restart=false){
+    sfx.background(sound&&music&&mode==='playing'&&!popup.open&&!document.hidden,restart);
   }
   function updateSound(){
     sfx.setEnabled(sound);
     id('sound').replaceChildren(Icons.icon(sound?'sound':'mute'));
     id('sound').setAttribute('aria-pressed',String(sound));
     id('sound').setAttribute('aria-label',sound?'Выключить звук':'Включить звук');
+    const note=id('music'),on=sound&&music;
+    note.replaceChildren(Icons.icon(on?'music':'musicOff'));
+    note.setAttribute('aria-pressed',String(on));
+    note.title=!sound?'Включить звук и музыку':on?'Выключить музыку':'Включить музыку';
+    note.setAttribute('aria-label',note.title);
+    syncMusic();
   }
   function buildUI(){
     id('title').append(Icons.title());
@@ -1945,6 +2192,7 @@ dialog p{margin:12px 0}
     game=new CashGame.Game({onEvent});
     hud();hint();
     if(!menu){sfx.unlock();sfx.play('start');}
+    syncMusic(true);
     paint();
   }
   function aim(lane) {
@@ -2063,7 +2311,7 @@ dialog p{margin:12px 0}
   function dismiss(){
     if(!popup.open||dialogMode==='over')return;
     popup.close();dialogMode=null;previous=0;
-    sfx.unlock();sfx.play('click');
+    sfx.unlock();sfx.play('click');syncMusic();
     document.activeElement?.blur();
   }
   function pause(){if(mode==='playing'&&!popup.open)showDialog('pause');}
@@ -2074,6 +2322,11 @@ dialog p{margin:12px 0}
   id('sound').onclick=()=>{
     sound=!sound;updateSound();save();
     if(sound){sfx.unlock();sfx.play('click');}
+  };
+  id('music').onclick=()=>{
+    music=!(music&&sound);
+    sound=true;
+    updateSound();save();sfx.unlock();sfx.play('click');
   };
   id('pause').onclick=pause;
   id('menu').onclick=()=>reset(true);

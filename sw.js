@@ -2,7 +2,7 @@
 
 const scope = self.registration.scope;
 const prefix = 'keshmojem:' + encodeURIComponent(scope) + ':';
-const cacheName = prefix + '73b76a0b10410512';
+const cacheName = prefix + '485bcec2060e2861';
 const files = ['index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png']
   .map(file => new URL(file, scope).href);
 
