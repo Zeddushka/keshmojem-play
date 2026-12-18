@@ -308,7 +308,7 @@ dialog p{margin:12px 0}
     </section>
     <section id="instructions" hidden>
       <p>Нажми на четверть поля, откуда летит товар. Карта останется там до следующего нажатия. Через 6 секунд бездействия усач опустит руку.</p>
-      <p>Каждая покупка приносит очки и опыт, а заказчику возвращает сердечко. С каждым уровнем корзина растёт, а товары летят быстрее.</p>
+      <p>Очки и опыт зависят только от товара. Покупка возвращает заказчику сердечко. С каждым уровнем корзина растёт, а товары летят быстрее.</p>
       <p>Пропустишь товар — он попадёт в корзину. Если товар не поместится, заказчик потеряет сердце. Игра закончится, когда у троих из четырёх родственников одновременно не останется сердец.</p>
       <p class="cardTip"><canvas id="cardIcon" width="18" height="18"></canvas><span>Когда корзина заполнится наполовину, начнут появляться карты WB. Поймай мигающую карту и купи всё разом!</span></p>
       <p>Кнопка с нотой управляет музыкой, а динамик — всеми звуками игры.</p>
@@ -352,11 +352,6 @@ dialog p{margin:12px 0}
   const MAX_HEARTS = 3;
   const BASE_CAPACITY = 200;
   const LEVEL_GAIN = 50;
-
-  function price(kind, capacity) {
-    // Keep higher-level orders significant even in an expanded basket.
-    return 10 * Math.round(PRICES[kind] * capacity / (10 * BASE_CAPACITY));
-  }
 
   function cardChance(value, capacity) {
     const fill = Math.min(value / capacity, 1);
@@ -457,7 +452,7 @@ dialog p{margin:12px 0}
       // Faster orders from a new level must still leave time to switch hands.
       const arrivesAt = Math.max(this._now + travel, previous ? previous.arrivesAt + 0.42 : 0);
       const order = {
-        id: ++this._id, lane, kind, value: card ? 0 : price(kind, this.capacity),
+        id: ++this._id, lane, kind, value: card ? 0 : PRICES[kind],
         progress: 0, sentAt: this._now, arrivesAt,
       };
       this.orders.push(order);
