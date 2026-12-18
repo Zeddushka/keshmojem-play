@@ -73,7 +73,6 @@ h1 canvas{width:100%;transform:scaleY(1.17);filter:drop-shadow(0 3px 0 #f092ba)}
 .portrait{width:5.2cqw;flex-shrink:0;display:grid;place-items:center}
 .portrait canvas{width:100%}
 #basketIcon canvas{width:86%}
-#boost canvas{display:inline-block;width:1.08em;vertical-align:-.15em;margin-left:.16em}
 .scale{flex:1}
 .label{justify-content:space-between;font-size:1.93cqw;margin-bottom:.52cqw;line-height:1.08;white-space:nowrap}
 .label span+span{font-size:.9em;color:#655272}
@@ -279,7 +278,7 @@ dialog p{margin:12px 0}
           </div>
           <div class="meter" id="basket">
             <div class="portrait" id="basketIcon"></div>
-            <div class="scale"><div class="label"><span>Корзина<span id="boost" role="img" aria-label="Шанс карты повышен" title="Шанс карты повышен" hidden></span></span><span id="basketValue"></span></div>
+            <div class="scale"><div class="label"><span>Корзина</span><span id="basketValue"></span></div>
               <div role="meter" aria-label="Корзина" class="track"><div></div></div>
             </div>
           </div>
@@ -308,12 +307,11 @@ dialog p{margin:12px 0}
       <p>Игра навайбкожена свободным, домашним, уютным вечерком <strong>Сашкой Карташовым</strong> дабы дать пару минуток добра коллегам в предпраздничное время</p>
     </section>
     <section id="instructions" hidden>
-      <p>Нажми на четверть поля, откуда летит товар. Удерживать не нужно. Через 6 секунд без нажатий усач опустит руку.</p>
-      <p>За покупку ты получаешь очки и опыт, а заказчик — сердечко. Цены постоянны. С уровнем заказы летят быстрее и чаще попадаются дорогие товары с золотой звёздочкой.</p>
-      <p>Пропущенный товар попадёт в корзину. Если места мало, заказчик потеряет сердце. Трое из четырёх без сердец — игра окончена.</p>
-      <p class="cardTip"><canvas id="cardIcon" width="18" height="18"></canvas><span>Когда корзина заполнена на 50% или больше, может прилететь карта WB. Поймай её и купи всё разом!</span></p>
-      <p>С 4-го уровня можно повысить шанс карты. Из последних четырёх заказов поймай товары хотя бы двух разных родных. У корзины появится молния.</p>
-      <p>Нота управляет музыкой, динамик — всеми звуками.</p>
+      <p>Нажми на четверть поля, откуда летит товар. Карта останется там до следующего нажатия. Через 6 секунд бездействия усач опустит руку.</p>
+      <p>Каждая покупка приносит очки и опыт, а заказчику возвращает сердечко. С каждым уровнем корзина растёт, а товары летят быстрее.</p>
+      <p>Пропустишь товар — он попадёт в корзину. Если товар не поместится, заказчик потеряет сердце. Игра закончится, когда у троих из четырёх родственников одновременно не останется сердец.</p>
+      <p class="cardTip"><canvas id="cardIcon" width="18" height="18"></canvas><span>Когда корзина заполнится наполовину, начнут появляться карты WB. Поймай мигающую карту и купи всё разом!</span></p>
+      <p>Кнопка с нотой управляет музыкой, а динамик — всеми звуками игры.</p>
       <p class="keyTip">Клавиши Q и W отвечают за верхний ряд, A и S — за нижний. Пауза по Esc или P.</p>
       <div id="offline" role="status"></div>
     </section>
@@ -343,32 +341,27 @@ dialog p{margin:12px 0}
     ['perfume', 'shampoo', 'pan', 'blender', 'bag', 'apple'],
     ['fish', 'bone', 'yarn', 'milk', 'bread', 'carrot'],
   ];
-  const BIG_ORDERS = [
-    ['skates', 'guitar', 'camera', 'keyboard'],
-    ['watch', 'console', 'drone', 'bike'],
-    ['dryer', 'suitcase', 'mixer', 'coffee'],
-    ['catHouse', 'aquarium', 'sewing', 'tv'],
-  ];
   const PRICES = Object.freeze({
     phone: 100, book: 20,
     lipstick: 20, necklace: 60, palette: 30, headphones: 60, teddy: 30,
     ball: 30, dumbbell: 30, gamepad: 60, razor: 40, laptop: 100,
     perfume: 60, shampoo: 20, pan: 40, blender: 80, bag: 60, apple: 10,
     fish: 30, bone: 10, yarn: 20, milk: 20, bread: 10, carrot: 10,
-    skates: 120, guitar: 180, camera: 260, keyboard: 360,
-    watch: 120, console: 180, drone: 260, bike: 360,
-    dryer: 120, suitcase: 180, mixer: 260, coffee: 360,
-    catHouse: 120, aquarium: 180, sewing: 260, tv: 360,
   });
   const IDLE_SECONDS = 6;
   const MAX_HEARTS = 3;
   const BASE_CAPACITY = 200;
   const LEVEL_GAIN = 50;
 
-  function cardChance(value, capacity, active = false) {
+  function price(kind, capacity) {
+    // Keep higher-level orders significant even in an expanded basket.
+    return 10 * Math.round(PRICES[kind] * capacity / (10 * BASE_CAPACITY));
+  }
+
+  function cardChance(value, capacity) {
     const fill = Math.min(value / capacity, 1);
     if (fill < 0.5) return 0;
-    const scale = Math.max(active ? 2 / 3 : 1 / 6, BASE_CAPACITY / capacity);
+    const scale = Math.max(1 / 3, BASE_CAPACITY / capacity);
     return scale * (0.06 + (fill - 0.5) * 0.36);
   }
 
@@ -392,22 +385,12 @@ dialog p{margin:12px 0}
       this._id = 0;
       this._previousLane = -1;
       this._remaining = [];
-      this._lastBig = [];
-      this._recentCatches = [];
     }
 
-    get capacity() {
-      // Once delivery speed and the mix of expensive goods plateau, grow more slowly.
-      const levels = this.level - 1;
-      return BASE_CAPACITY + LEVEL_GAIN * Math.min(levels, 19) + 10 * Math.max(0, levels - 19);
-    }
+    get capacity() { return BASE_CAPACITY + LEVEL_GAIN * (this.level - 1); }
     get xpMax() { return BASE_CAPACITY + LEVEL_GAIN * this.level; }
     // Fraction of the way from the opening cadence to the fastest deliveries.
     get pace() { return 1 - 0.84 ** (this.level - 1); }
-    get cardBoost() {
-      if (this.level < 4 || this.basketValue < this.capacity / 2) return false;
-      return new Set(this._recentCatches.filter(lane => lane >= 0)).size >= 2;
-    }
 
     aim(lane) {
       if (this.over || !LANES.includes(lane)) return false;
@@ -456,15 +439,6 @@ dialog p{margin:12px 0}
     }
 
     _product(lane) {
-      const bigChance = Math.min(2 / 3, (this.level - 1) * 0.04);
-      if (this.level > 1 && this._random() >= 1 - bigChance) {
-        // Any single miss must fit until the basket reaches the card threshold.
-        let choices = BIG_ORDERS[lane].filter(kind => PRICES[kind] <= this.capacity / 2);
-        if (choices.length > 1) choices = choices.filter(kind => kind !== this._lastBig[lane]);
-        const kind = this._pick(choices);
-        this._lastBig[lane] = kind;
-        return kind;
-      }
       const roll = this._random();
       if (roll < 0.04) return 'phone';
       if (roll < 0.14) return 'book';
@@ -473,7 +447,7 @@ dialog p{margin:12px 0}
     }
 
     _spawn() {
-      const chance = cardChance(this.basketValue, this.capacity, this.cardBoost);
+      const chance = cardChance(this.basketValue, this.capacity);
       const card = chance > 0 && !this.orders.some(o => o.kind === 'card') && this._random() < chance;
       const lane = this._nextLane(card);
       const kind = card ? 'card' : this._product(lane);
@@ -483,7 +457,7 @@ dialog p{margin:12px 0}
       // Faster orders from a new level must still leave time to switch hands.
       const arrivesAt = Math.max(this._now + travel, previous ? previous.arrivesAt + 0.42 : 0);
       const order = {
-        id: ++this._id, lane, kind, value: card ? 0 : PRICES[kind],
+        id: ++this._id, lane, kind, value: card ? 0 : price(kind, this.capacity),
         progress: 0, sentAt: this._now, arrivesAt,
       };
       this.orders.push(order);
@@ -498,11 +472,6 @@ dialog p{margin:12px 0}
     }
 
     _resolve(order) {
-      if (order.kind !== 'card') {
-        // Only direct catches count. Empty taps and bulk purchases cannot earn a boost.
-        this._recentCatches.push(order.lane === this.lane ? order.lane : -1);
-        if (this._recentCatches.length > 4) this._recentCatches.shift();
-      }
       if (order.lane === this.lane) {
         this._buy(order);
       } else if (order.kind === 'card') {
@@ -720,11 +689,6 @@ dialog p{margin:12px 0}
           '.......##pp###','......##pp###.','.....##pp###..','....##pp###...','....##pp##....','....######....',
           '....######....','..............','....######....','....##pp##....','....##pp##....','....######....'
         ]);
-      }else if(type==='boost'){
-        p(ink,10,0,22,0,16,8,22,8,5,23,8,14,2,14);
-        p('#ff9d1c',11,2,18,2,12,10,17,10,8,19,11,12,5,12);
-        p(yellow,11,2,17,2,11,10,14,10,9,16,11,11,6,11);
-        l(white,12,3,9,8);
       }else if(type==='basket'){
         b(ink,0,8,24,5); p(ink,1,12,22,12,20,21,4,21);
         p('#d31687',3,12,21,12,19,20,5,20);p(rose,3,12,21,12,19,18,5,18);
@@ -1499,294 +1463,6 @@ dialog p{margin:12px 0}
       'oaa',
       'a'
     ],
-    camera: [
-      '................',
-      '.....Pppppp.....',
-      '.mmk.PwMmmq.....',
-      '.PPPPPPPPPPPPpp.',
-      'Pwwppp####pppppq',
-      'PPpp##Mwwm##pYYq',
-      'pqq#MwkKKkm#qytq',
-      'ppp#wKBBnnKk#ppq',
-      'ppp#wBwBnNNk#ppq',
-      'pqp#mBbbNNNk#pqq',
-      'pqp#kKnnNNKk#pqq',
-      'pqqq#kKKKKk#qqqQ',
-      'pqqqq#kkkk#qqqqQ',
-      '.QQQQQ####QQQQQ.',
-      '................',
-      '................'
-    ],
-    guitar: [
-      '.............CYc',
-      '............cYcd',
-      '............YYd.',
-      '...........mmC..',
-      '..........kMm...',
-      '.....R...kmk....',
-      '....Rr..kMk.....',
-      '....rRr#Mk......',
-      '....rw#Mk.r.....',
-      '..Rrww#Mrrs.....',
-      '.Rrww#wrrs......',
-      'Rrwm#mwws.......',
-      'Rrw#mwrrs.......',
-      'rswwrrry........',
-      '.rsrrys.........',
-      '..ssss..........'
-    ],
-    skates: [
-      '.llllllL........',
-      '.LwwwwLl........',
-      '.Llllvvv........',
-      '.lvvpPPp........',
-      '.lvvlllvp.......',
-      '.lvvlpPPp.......',
-      '.lvvlllvvL......',
-      '.llvvlpPPpP.....',
-      '.lLlvvlllllLLL..',
-      '.llLLlvvvvlLwwL.',
-      '.vlLLLLLLLLLLLl.',
-      '.VVvvvvvvvvvvvV.',
-      '..#kkkkkkkkkk#..',
-      'PPp#PPp#PPp#PPp#',
-      'pMq#pMq#pMq#pMq#',
-      'pqq.pqq.pqq.pqq.'
-    ],
-    keyboard: [
-      '..........vv....',
-      '.........vvl....',
-      '.........v......',
-      '......vlvv......',
-      '......vvv.......',
-      '.kkkkkkkkkkkkkk.',
-      'kMmKkKBBBBKkKyKK',
-      'kkKkKKnnbbKKKqKK',
-      'K##############K',
-      'Kw#ww#www#w#w#wK',
-      'Kw#ww#www#w#w#wK',
-      'Kw#ww#www#w#w#wK',
-      'KwwMwwMwMwwMwwMK',
-      'KwwMwwMwMwwMwwMK',
-      'KmmkmmkmkmmkmmkK',
-      '.KKKKKKKKKKKKKK.'
-    ],
-    bike: [
-      '................',
-      '..........kkk...',
-      '...kkk....m..m..',
-      '....m.....m.....',
-      '....rRRRrrr.....',
-      '....rRMMrrr.....',
-      '..kkrrMMrs.akk..',
-      '.mMMrrMmr.mkakK.',
-      'mMMrMMrr.kMMaMMk',
-      'kMmrRrry.kMMaMmK',
-      'kMMMMmKm.kMMMMmK',
-      '.kMMmK.m..kMMmK.',
-      '..KKK......KKK..',
-      '................',
-      '................',
-      '................'
-    ],
-    drone: [
-      '................',
-      'bnnmnb....bnnmnb',
-      '..M..........M..',
-      '..kk........kk..',
-      '...mm.MMMM.mm...',
-      '....mMwwwwMm....',
-      '.....MwwwwM.....',
-      '....mMBBBBMm....',
-      '...mmMmmmmMmM...',
-      '..m..#KKKK#.mm..',
-      'bnnnbk#bb#kbnnnb',
-      '..m..k#wn#k..m..',
-      '.....k#nn#k.....',
-      '....m.####.m....',
-      '...kk......kk...',
-      '................'
-    ],
-    console: [
-      '................',
-      '................',
-      '................',
-      '.BBkkkkkkkkkkRR.',
-      'Bbn##########Rrr',
-      'Bbn#BBBbbbbn#r#r',
-      'b#b#Bwwbbbyb##r#',
-      'bbn#Bwbbbyyy#r#s',
-      'bbn#bbggbbyb#rrs',
-      'b#n#bggegebb#rrs',
-      '#b##gggeegee#r#s',
-      'n#n##########rrs',
-      '.nnKKKKKKKKKKss.',
-      '................',
-      '................',
-      '................'
-    ],
-    watch: [
-      '.....Ooooa......',
-      '.....Ooooa......',
-      '.....Ooooa......',
-      '...mkkkkkkkk....',
-      '..mK########K...',
-      '..m#NNNbbNNN#k..',
-      '..m#NNNwwNNN#ka.',
-      '..m#NNNwwNNN#ko.',
-      '..m#NnnwwwbN#k..',
-      '..k#NnnNNwwN#k..',
-      '..k#NNNbbNNN#K..',
-      '...k########K...',
-      '....kKKKKKKk....',
-      '.....Ooooa......',
-      '.....Oo#oa......',
-      '.....Ooooa......'
-    ],
-    mixer: [
-      '..RRRRRRRRRRR...',
-      '.RwwwRRrrrrrrs..',
-      'RwwRrrrrrrrrrrs.',
-      'Rrrrrrrrrs#YY#s.',
-      'MwwMMMMmmk#tt#s.',
-      '.sssssssssrrrsS.',
-      '...mmk....#rrsS.',
-      '..m.k.m...#rrsS.',
-      '..m.k.m...#Rrrs.',
-      'MwwMMMMmmk#Rrrs.',
-      '.MwMmmkkK.#Rrrs.',
-      '.mMwmmkkK.#Rrrs.',
-      '..mMmmkK..#Rrrs.',
-      '...kkkk...#rrrs.',
-      '.RRRRRrrrrrrrrss',
-      'rrrrrssssssssssS'
-    ],
-    coffee: [
-      '...Mmmmmmmmmk...',
-      '...mcdcddcdck...',
-      '.mmMMMMmmmmmmkk.',
-      'kKKKKKKKKKKKKKKK',
-      'kKgggeKKyKrKBBnK',
-      'kKeeeeKKtKsKbnNK',
-      'kmmmmmmmmmmmmkkK',
-      'kK####kkkm####KK',
-      'kKDDDD###DDDDDKK',
-      'kKDDDDoDoDDDDDKK',
-      'kKDwcccccccwmDKK',
-      'kKDMwwwwwwmDmDKK',
-      'kKDMwwwwwmmmmDKK',
-      'kKDDmmmmmmDDDDKK',
-      'Mwmkmkmkmkmkmkmk',
-      'KKKKKKKKKKKKKKKK'
-    ],
-    suitcase: [
-      '....kkkkkkkk....',
-      '....kK####Kk....',
-      '....m......m....',
-      '....m......m....',
-      '.BBBbbbbbbbbbnn.',
-      'Bwbbnbbnbbn#ybnn',
-      'BwbbnbbnbbyYYtnn',
-      'BbbbnbbnbyYYtbnN',
-      'BbbbnbbnbbytbbnN',
-      'BbbbnbbnbbnbbbnN',
-      'BbbbnbbnbbnbbbnN',
-      'BbbbnbbnbbnbbbnN',
-      'bbnbnnbnnbnnbnnN',
-      '.nnnnnnnnnnnnNN.',
-      '..mk........mk..',
-      '..KK........KK..'
-    ],
-    dryer: [
-      '.........PPPPp..',
-      '......PPwwppppq.',
-      'km..PPppppqqqqpq',
-      'kmkkPppppqKmmKqq',
-      'kmkkppppqKkmkkKq',
-      'kKKKppppqKmKKmKq',
-      'KK..qqppqKkkmkKq',
-      '.......qqqKmmKq.',
-      '........qpqqqq..',
-      '.......#ppqQ....',
-      '.......#yyq.....',
-      '.......Ppqq.....',
-      '......PppqQ.....',
-      '......ppqQ......',
-      '......qQQ....kk.',
-      '.......KkkkkkK..'
-    ],
-    sewing: [
-      '..........k.....',
-      '...k.....Ppp....',
-      '...m.....pqq....',
-      '..MwwMMMMMMMMm..',
-      '.MGGGGGGGGgggemk',
-      '.wggggggg#YY#ekk',
-      '.Mgggeeee#tt#ekK',
-      '.mggg....egggemk',
-      '..kk.....Gggge..',
-      '...m.....Gg#ye..',
-      '...m.....Gg#te..',
-      '..mkM....Gggge..',
-      'PPpppppMMgggge..',
-      'PppppqqGGGgggge.',
-      'ppqqqgggggggggee',
-      'qqqeeeeeeeeeeeeE'
-    ],
-    aquarium: [
-      '...MwwMMMMMMm...',
-      '....BwwwwwwB....',
-      '...BwMMwwMMBB...',
-      '..BwwBbbbBBBbn..',
-      '.Bwwbbwbbbbwbbn.',
-      '.Bwbwbboobbbbnn.',
-      'BwbbbYOOooabbobn',
-      'BwbboO#Ooooooobn',
-      'BbbboOOooooaoobn',
-      'Bbbbaaoooaabbobn',
-      '.Bggbbaaabbbgbn.',
-      '.bgbggbbbbgbgen.',
-      '..bgebbbnbgegn..',
-      '...nOOyoyOyon...',
-      '....nbbbbbbn....',
-      '...MMmmmmmmmk...'
-    ],
-    catHouse: [
-      '..L..........L..',
-      '.LlL........LlL.',
-      '.LPplLLLLLLlpPl.',
-      '.LppPllllllPppl.',
-      '.Lllllllllllllv.',
-      'LlLlllVVVVlllvvv',
-      'LllllV####Vllllv',
-      'Llvl#o####o#lvlv',
-      'Llv#oRo##oRo#vlv',
-      'Llv#oOOooOOo#vlv',
-      'Llv#o#CooC#o#vlv',
-      'Llv#oRw##wRo#vlv',
-      'LlV##owwwwo##Vlv',
-      '.lvv#CC##CC#vvv.',
-      '.llvvoovvoovvvV.',
-      '..vvvvvvvvvvVV..'
-    ],
-    tv: [
-      '................',
-      '................',
-      'kkkkkkkkkkkkkkkK',
-      'kBbbbbbbbbbbbbnK',
-      'kBBBwwBBBByyBbbK',
-      'kBBwwwwBBYYYyBbK',
-      'kBwwwwwwBYYYyBbK',
-      'kBBMMBBMBBttBBbK',
-      'kBmnnmmnmBBBmmbK',
-      'knnNnnnnnmmnnnnK',
-      'keeggggBbbggeeeK',
-      'kGGggebBBngggggK',
-      'KkkkkkkkkkkkkrkK',
-      '..kK........Kk..',
-      '.KK..........KK.',
-      '................'
-    ],
     card: [
       '.gggggggggggggg',
       'egggggggggggggge',
@@ -2048,10 +1724,6 @@ dialog p{margin:12px 0}
           Icons.star(d,x-11,y+9,3,white);
         }
         drawProduct(c,order.kind,x-9,y-9+bob);
-        if(order.value>100) {
-          Icons.star(d,x+8,y-8,4,ink,ink);
-          Icons.star(d,x+8,y-8,3,'#ffb415','#fffbb3');
-        }
       }
       for(const f of fx){
         const [x,y]=paths[f.lane](1), u=f.age;
@@ -2579,7 +2251,6 @@ dialog p{margin:12px 0}
     $('#author .photo').append(Icons.heart(false));
     id('heroIcon').append(Hero.portrait());
     id('basketIcon').append(Icons.icon('basket'));
-    id('boost').append(Icons.icon('boost'));
     updateSound();
     family.forEach((name,i)=>{
       const member=document.createElement('div'), label=document.createElement('span');
@@ -2606,7 +2277,6 @@ dialog p{margin:12px 0}
     id('level').textContent='Уровень '+game.level;
     scale('experience','xp',game.xp,game.xpMax);
     scale('basket','basketValue',game.basketValue,game.capacity);
-    id('boost').hidden=!game.cardBoost;
     id('score').textContent=String(game.score).padStart(6,'0');
     document.querySelectorAll('.hearts').forEach((el,i)=>{
       const n=game.hearts[i];
@@ -2772,7 +2442,7 @@ dialog p{margin:12px 0}
     id('action').textContent=over?'Играть снова':playing?'Продолжить':name==='about'?'Спасибо!':'Понятно';
     popup.showModal();
     popup.scrollTop=0;
-    id(name==='about'||name==='help'?'heading':'action').focus({preventScroll:true});
+    id(name==='about'?'heading':'action').focus({preventScroll:true});
   }
   function dismiss(){
     if(!popup.open||dialogMode==='over')return;
