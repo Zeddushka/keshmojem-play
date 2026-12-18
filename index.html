@@ -307,7 +307,7 @@ dialog p{margin:12px 0}
       <p>Игра навайбкожена свободным, домашним, уютным вечерком <strong>Сашкой Карташовым</strong> дабы дать пару минуток добра коллегам в предпраздничное время</p>
     </section>
     <section id="instructions" hidden>
-      <p>Нажми на четверть поля, откуда летит товар. Карта останется там до следующего нажатия. Через 6 секунд бездействия усач опустит руку.</p>
+      <p>Нажми на четверть поля, откуда летит товар. Карта останется там до следующего нажатия. Через 4 секунды бездействия усач опустит руку.</p>
       <p>Каждая покупка приносит очки и опыт, а заказчику возвращает сердечко. С каждым уровнем корзина растёт, а товары летят быстрее.</p>
       <p>Пропустишь товар — он попадёт в корзину. Если товар не поместится, заказчик потеряет сердце. Игра закончится, когда у троих из четырёх родственников одновременно не останется сердец.</p>
       <p class="cardTip"><canvas id="cardIcon" width="18" height="18"></canvas><span>Когда корзина заполнится наполовину, начнут появляться карты WB. Поймай мигающую карту и купи всё разом!</span></p>
@@ -348,7 +348,7 @@ dialog p{margin:12px 0}
     perfume: 60, shampoo: 20, pan: 40, blender: 80, bag: 60, apple: 10,
     fish: 30, bone: 10, yarn: 20, milk: 20, bread: 10, carrot: 10,
   });
-  const IDLE_SECONDS = 6;
+  const IDLE_SECONDS = 4;
   const MAX_HEARTS = 3;
   const BASE_CAPACITY = 200;
   const LEVEL_GAIN = 50;
@@ -1974,6 +1974,7 @@ dialog p{margin:12px 0}
   const clips = new Map(), players = new Map(), active = new Map();
   const channels = ["ui", "event", "jingle", "voice"];
   const volume = .175;
+  const idleLift = 1.2; // About +1.6 dB while the hero nods.
   let track = null, position = 0;
 
   // Keep the playhead as a fraction of the 32 bars, not seconds. A shorter
@@ -1993,9 +1994,31 @@ dialog p{margin:12px 0}
     return phase() * ChipScore.beats;
   }
 
+  // Only the backing goes through this stage. Voice ducking and tempo
+  // crossfades run independently, even if a catch overlaps the idle pose.
+  function setIdle(idle, dt) {
+    if (!track || track.idle === idle) return;
+    const tau = idle ? .14 : .05;
+    if (track.lift) {
+      track.lift.gain.setTargetAtTime(idle ? idleLift : 1, context.currentTime, tau);
+    } else {
+      // HTMLAudio has no automation. Ease its volume on game frames.
+      const target = idle ? 1 : 1 / idleLift;
+      const delta = track.source.volume - target;
+      if (Math.abs(delta) > .001) {
+        track.idle = null; // A tap can reverse a fade before it settles.
+        track.source.volume = target + delta * Math.exp(-dt / tau);
+        return;
+      }
+      track.source.volume = target;
+    }
+    track.idle = idle;
+  }
+
   function playLoop(clip, speed, restart) {
     const now = context.currentTime;
     const gain = track?.gain || context.createGain();
+    const lift = track?.lift || context.createGain();
     const fade = context.createGain();
     if (track) {
       position = phase(now);
@@ -2006,7 +2029,8 @@ dialog p{margin:12px 0}
       fade.gain.setValueAtTime(0, now);
       fade.gain.linearRampToValueAtTime(1, now + .025);
     } else {
-      gain.connect(context.destination);
+      gain.connect(lift);
+      lift.connect(context.destination);
       gain.gain.setValueAtTime(0, now);
       gain.gain.linearRampToValueAtTime(volume, now + (restart ? .3 : .045));
     }
@@ -2017,7 +2041,7 @@ dialog p{margin:12px 0}
     fade.connect(gain);
     const offset = position * clip.duration;
     source.start(now, offset);
-    track = {source, gain, fade, speed, start: now - offset};
+    track = {source, gain, lift, idle: track?.idle ?? false, fade, speed, start: now - offset};
   }
 
   // Keep the instrumental independent from short jingles and voice clips.
@@ -2056,15 +2080,17 @@ dialog p{margin:12px 0}
       if (!clip) {
         const mono = new Float32Array(length);
         render(mono);
-        clip = new Audio(wav(mono, volume));
+        // Leave headroom for the idle mix within HTMLAudio's 0..1 range.
+        clip = new Audio(wav(mono, volume * idleLift));
         clip.loop = true;
         clips.set("backing", clip);
       }
       clip.preservesPitch = true;
       clip.playbackRate = speed;
       if (track) { track.speed = speed; return; }
+      clip.volume = 1 / idleLift;
       clip.currentTime = position * length / rate;
-      const playing = {source: clip, speed};
+      const playing = {source: clip, speed, idle: false};
       track = playing;
       clip.play()?.catch(() => { if (track === playing) track = null; });
     }
@@ -2184,7 +2210,7 @@ dialog p{margin:12px 0}
     if (!enabled) stop();
   }
 
-  globalThis.sfx = {unlock, play, setEnabled, stop, background, beat};
+  globalThis.sfx = {unlock, play, setEnabled, stop, background, beat, setIdle};
 })();
 
 (() => {
@@ -2399,6 +2425,7 @@ dialog p{margin:12px 0}
         fx=fx.filter(f=>(f.age+=dt)<.75);
         if(power){power.age+=dt;punch();}
         else game.step(dt);
+        sfx.setIdle(game.lane===-1&&!power&&!reduced.matches,dt);
         // Follow the audio clock when available, keep the same rhythm on mute.
         beat=sfx.beat()??(beat+dt*ChipScore.tempo(game.pace)/60)%ChipScore.beats;
         if(time>=notice)id('callout').hidden=true;
